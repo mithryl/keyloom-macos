@@ -2,7 +2,6 @@
 // and column, never by array order or the user's current key assignment.
 enum CSTM65 {
     static let firmware = "drop/cstm65/9b351000000141f5781c"
-    static let fn = [4,11]
     private static let base: [[UInt16?]] = [
         [41,30,31,32,33,34,35,36,37,38,39,45,46,42,76],
         [43,20,26,8,21,23,28,24,12,18,19,47,48,49,74],
@@ -45,7 +44,7 @@ enum CSTM65 {
 
 extension Snapshot {
     func defaultBinding(_ layer: Int, _ i: Int) -> UInt16? {
-        guard editable, profile.board == CSTM65.firmware else { return nil }
+        guard hasDefaults else { return nil }
         return CSTM65.binding(caps[i].matrix,layer:layer)
     }
 

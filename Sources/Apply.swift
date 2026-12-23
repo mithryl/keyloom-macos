@@ -44,7 +44,7 @@ extension Board {
         var relock = false
         defer { if relock { _ = try? io.request([0,5]) } }
         if keysChanged {
-            status("Tap Esc on the CSTM65 now to approve key changes.")
+            status("Tap Esc on the \(live.name) now to approve key changes.")
             relock = true
             if try read([0,3],1) != [2] {
                 _ = try io.request([0,4])

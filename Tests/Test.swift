@@ -38,8 +38,10 @@ final class Sim: Transport {
 }
 
 @main struct Tests {
+    static let testModel = DropModel.supported.first { $0.folder == "drop/cstm65" }!
     static func main() throws {
         try testDefaultsAndFn()
+        try testModels()
         let token: Bytes = [23,45]
         let ok: Bytes = token + [1,2,4,8] + Bytes(repeating:0,count:58)
         let value = try USB.decode(ok,token)
@@ -54,8 +56,8 @@ final class Sim: Transport {
         let mock = Sim(), io = Board(mock)
         let caps = [[0,0],[1,1],[4,11],[2,4]].map { Cap(matrix:$0,x:0,y:0,w:nil,h:nil) }
         let base = Profile(board:"test",layers:[[41,4,0x5221,0x7c00],[1,1,1,1]],rgb:mock.rgb)
-        let live = Snapshot(name:"Test",caps:caps,effects:[0,1],editable:true,profile:base)
-        let other = Snapshot(name:"Other",caps:caps,effects:[0,1],editable:false,profile:base)
+        let live = Snapshot(name:"Test",caps:caps,effects:[0,1],editable:true,profile:base,model:testModel,lightingWritable:true)
+        let other = Snapshot(name:"Other",caps:caps,effects:[0,1],editable:false,profile:base,model:nil,lightingWritable:false)
         rejects { try io.write(base,other) { _ in } }
         var p = base
         for (i,code) in [(0,4),(1,0x7c00),(1,0x7c03),(1,0),(1,1),(2,4),(3,4)] {
@@ -129,7 +131,7 @@ extension Tests {
         let base = Profile(board:CSTM65.firmware,
                            layers:[[4,24,30,44,0x5221,41],[0x7820,1,58,0x7c03,1,53]],rgb:sim.rgb)
         func board(_ saved: Profile) -> Snapshot {
-            Snapshot(name:"CSTM65",caps:caps,effects:[0],editable:true,profile:saved)
+            Snapshot(name:"CSTM65",caps:caps,effects:[0],editable:true,profile:saved,model:testModel,lightingWritable:true)
         }
         let live = board(base)
         precondition(live.physicalName(0) == "Q")

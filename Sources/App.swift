@@ -55,12 +55,12 @@ import UniformTypeIdentifiers
                     if !apply {
                         self.layer = 0
                         self.selected = min(1,board.caps.count-1)
-                        self.lighting = !board.profile.rgb.isEmpty
+                        self.lighting = board.canEditLighting
                     }
                     self.live = board
                     self.draft = board.profile
                     self.message = apply ? "Saved and verified on the keyboard." :
-                        (board.editable ? "Select a key or click Fn to edit shortcuts." : "Read only. Writing is limited to supported CSTM65 firmware.")
+                        (board.editable ? "Select a key or click Fn to edit shortcuts." : "Read only. This model, layout or firmware did not pass the compatibility checks.")
                 case .failure(let issue):
                     self.stale = true
                     self.error = true

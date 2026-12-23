@@ -78,8 +78,7 @@ struct Descriptor: Decodable {
         guard count > 0 else { throw Issue("The keyboard layout could not be decompressed.") }
         return try JSONDecoder().decode(Self.self, from: Data(output.prefix(Int(count))))
     }
-    func keys() throws -> [Cap] {
-        let name = "LAYOUT_65_ansi_blocker"
+    func keys(preferred name: String = "LAYOUT") throws -> [Cap] {
         guard let caps = (layouts[name] ?? layouts.sorted(by: { $0.key < $1.key }).first?.value)?.layout,
               (1...150).contains(caps.count), Set(caps.map(\.matrix)).count == caps.count,
               (1...32).contains(matrix_size.rows), (1...32).contains(matrix_size.cols),
@@ -105,16 +104,30 @@ struct Snapshot {
     let effects: [Int]
     let editable: Bool
     let profile: Profile
+    let model: DropModel?
+    let lightingWritable: Bool
+
+    var experimental: Bool { model?.experimental == true }
+    var canEditLighting: Bool { editable && lightingWritable && profile.rgb.count == 7 }
+    var hasDefaults: Bool { editable && profile.board == CSTM65.firmware }
+    var fnPosition: [Int]? { model?.fn }
+
     func validate(_ draft: Profile) throws {
-        guard editable, draft.board == profile.board,
-              draft.layers.map(\.count) == profile.layers.map(\.count),
-              draft.rgb.count == 7, draft.rgb[0] <= 1, effects.contains(Int(draft.rgb[1])),
-              draft.rgb[6] == profile.rgb[6] else { throw Issue("Profile does not match this board and firmware.") }
+        guard editable, model != nil, draft.board == profile.board,
+              draft.layers.map(\.count) == profile.layers.map(\.count) else {
+            throw Issue("Profile does not match this board and firmware.")
+        }
+        if draft.rgb != profile.rgb {
+            guard canEditLighting, draft.rgb.count == 7, draft.rgb[0] <= 1,
+                  effects.contains(Int(draft.rgb[1])), draft.rgb[6] == profile.rgb[6] else {
+                throw Issue("Lighting is unsupported or incompatible with this profile.")
+            }
+        }
         for layer in draft.layers.indices {
             for i in caps.indices where draft.layers[layer][i] != profile.layers[layer][i] {
                 let value = draft.layers[layer][i]
                 let stockLight = value == defaultBinding(layer,i) && Keys.isLighting(value)
-                guard !protected(layer,i), Keys.allowed(value, layer: layer) || stockLight else {
+                guard !protected(layer,i), Keys.allowed(value, layer: layer, count:profile.layers.count) || stockLight else {
                     throw Issue("Profile contains an unsupported binding or changes a protected key.")
                 }
             }
@@ -123,11 +136,11 @@ struct Snapshot {
 
     func protected(_ layer: Int, _ index: Int) -> Bool {
         let position = caps[index].matrix
-        if position == [0,0] || position == CSTM65.fn { return true }
+        if position == [0,0] || position == fnPosition { return true }
         if profile.board == CSTM65.firmware && defaultBinding(layer,index) == nil { return true }
         let code = profile.layers[layer][index]
         if code == defaultBinding(layer,index) && Keys.isLighting(code) { return false }
-        return code >= 0x2000 && !(0x5221...0x5227).contains(code)
+        return code >= 0x2000 && !(0x5221...0x522f).contains(code)
     }
 }
 
@@ -147,7 +160,9 @@ final class Board {
         try word([4,3,UInt8(layer)] + cap.address)
     }
     func snapshot() throws -> Snapshot {
-        guard try read([0,0],4) == [0,0,3,0], try read([0,2],4)[0] & 0x12 == 0x12,
+        guard try read([0,0],4) == [0,0,3,0] else { throw Issue("XAP 0.3 firmware is required.") }
+        let systems = try read([0,2],4)[0]
+        guard systems & 0x12 == 0x12,
               try read([1,1],4)[0] & 0x64 == 0x64, try read([4,1],4)[0] & 0x0c == 0x0c else {
             throw Issue("This device needs XAP 0.3 with a readable keymap.")
         }
@@ -162,10 +177,15 @@ final class Board {
             blob += part.prefix(length-blob.count)
         }
         let info = try Descriptor.parse(blob)
-        let caps = try info.keys()
+        let model = DropModel.supported.first { $0.usb == io.ids && $0.folder == info.keyboard_folder }
+        var caps = try info.keys(preferred:model?.layout ?? "LAYOUT")
+        // Give new profiles stable key ordering even if firmware reorders the descriptor.
+        // Keep the original CSTM65 profile format unchanged.
+        if model?.experimental == true {
+            caps.sort { $0.matrix.lexicographicallyPrecedes($1.matrix) }
+        }
         let count = Int(try read([4,2],1)[0])
         guard (1...16).contains(count) else { throw Issue("Unsupported layer count.") }
-        let systems = try read([0,2],4)[0]
         var effects = [Int](), lighting = Bytes()
         var lightCaps: UInt8 = 0
         if systems & 64 != 0, try read([6,1],4)[0] & 16 != 0 {
@@ -176,18 +196,19 @@ final class Board {
                 lighting = try read([6,4,3],7)
             }
         }
-        let known = io.ids == [0x9b,0x35,0x10,0] && info.keyboard_folder == "drop/cstm65"
-            && info.secure?.unlock_sequence == [[0,0]] && caps.count == 67
-            && info.matrix_size.rows == 5 && info.matrix_size.cols == 15
-            && count == 8 && systems & 32 != 0 && lightCaps & 62 == 62
+        let writableRGB = lightCaps & 62 == 62 && lighting.count == 7 &&
+            lighting[0] <= 1 && effects.contains(Int(lighting[1]))
         var editable = false
-        if known, try read([0,1],4)[0] & 56 == 56, try read([5,1],4)[0] & 12 == 12,
-           try read([5,2],1)[0] == count {
+        if let model, model.matches(info,caps), (2...16).contains(count),
+           info.layouts[model.layout] != nil || info.layouts.count == 1,
+           model.experimental || (count == 8 && writableRGB),
+           systems & 32 != 0, try read([0,1],4)[0] & 56 == 56,
+           try read([5,1],4)[0] & 12 == 12, try read([5,2],1)[0] == count {
             editable = true
         }
         let layers = try (0..<count).map { n in try caps.map { try key(n,$0) } }
         let tag = info.keyboard_folder + "/" + identity.map { String(format:"%02x",$0) }.joined()
-        return Snapshot(name:info.keyboard_name,caps:caps,effects:effects,editable:editable,
-                        profile:Profile(board:tag,layers:layers,rgb:lighting))
+        return Snapshot(name:model?.name ?? info.keyboard_name,caps:caps,effects:effects,editable:editable,
+                        profile:Profile(board:tag,layers:layers,rgb:lighting),model:model,lightingWritable:writableRGB)
     }
 }

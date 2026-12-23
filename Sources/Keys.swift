@@ -8,13 +8,15 @@ enum Keys {
             0:"Off",1:"Inherit",40:"Return",41:"Esc",42:"⌫",43:"Tab",44:"Space",45:"-",46:"=",
             47:"[",48:"]",49:"\\",51:";",52:"'",53:"`",54:",",55:".",56:"/",57:"Caps",
             70:"Print",71:"Scroll",72:"Pause/Break",73:"Ins",74:"Home",75:"PgUp",76:"Del",
-            77:"End",78:"PgDn",79:"→",80:"←",81:"↓",82:"↑",101:"Menu",
+            77:"End",78:"PgDn",79:"→",80:"←",81:"↓",82:"↑",
+            83:"Num",84:"KP /",85:"KP *",86:"KP −",87:"KP +",88:"KP ↵",98:"KP 0",99:"KP .",101:"Menu",
             0xa8:"Mute",0xa9:"Vol +",0xaa:"Vol −",0xab:"Next",0xac:"Prev",0xad:"Stop",playPause:"Play/Pause",
             224:"⌃",225:"⇧",226:"⌥",227:"⌘",228:"R⌃",229:"R⇧",230:"R⌥",231:"R⌘"
         ]
         for (n,char) in "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890".enumerated() { map[UInt16(n+4)] = String(char) }
         for n in 1...24 { map[UInt16(n <= 12 ? 57+n : 91+n)] = "F\(n)" }
-        for n in 1...7 { map[UInt16(0x5220+n)] = n == 1 ? "Fn" : "Fn \(n)" }
+        for n in 1...9 { map[UInt16(88+n)] = "KP \(n)" }
+        for n in 1...15 { map[UInt16(0x5220+n)] = n == 1 ? "Fn" : "Fn \(n)" }
         return map
     }()
     static let mods: [(UInt16,String)] = [(0x100,"⌃"),(0x400,"⌥"),(0x200,"⇧"),(0x800,"⌘")]
@@ -33,14 +35,17 @@ enum Keys {
         }
         return String(format:"%04X",code)
     }
-    static func allowed(_ code: UInt16, layer: Int) -> Bool {
-        if (0x5221...0x5227).contains(code) { return Int(code-0x5220) > layer }
+    static func allowed(_ code: UInt16, layer: Int, count: Int = 8) -> Bool {
+        if (0x5221...0x522f).contains(code) {
+            let target = Int(code-0x5220)
+            return target > layer && target < count
+        }
         let key = code & 255
         guard code < 0x1000, names[key] != nil, key != 0, key != 1 || layer > 0 else { return false }
         return code < 256 || (4...115).contains(key)
     }
-    static func choices(_ layer: Int) -> [UInt16] {
-        names.keys.filter { allowed($0,layer:layer) }.sorted()
+    static func choices(_ layer: Int, count: Int = 8) -> [UInt16] {
+        names.keys.filter { allowed($0,layer:layer,count:count) }.sorted()
     }
     static let effectNames = [
         "Solid","Letters & modifiers","Vertical gradient","Horizontal gradient","Breathing","Saturation band",

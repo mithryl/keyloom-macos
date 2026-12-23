@@ -62,7 +62,9 @@ struct Editor: View {
             Button("Cancel",role:.cancel) {}
             Button("Apply") { session.refresh(apply:true) }
         } message: {
-            Text("Save \(session.summary) to the CSTM65. Keyloom will back up the current settings first. For key changes, tap Esc when prompted. Keep the keyboard connected.")
+            let warning = session.live?.experimental == true
+                ? "Experimental support. This model has not been tested on hardware. Check the layout and assignments before continuing. " : ""
+            Text(warning + "Save \(session.summary) to the \(session.live?.name ?? "keyboard")? Keyloom will back up the current settings first. For key changes, tap Esc when prompted. Keep the keyboard connected.")
         }
         .alert("Discard the draft and read the keyboard again?",isPresented:$session.discard) {
             Button("Cancel",role:.cancel) {}
@@ -90,6 +92,11 @@ private struct Controls: View {
                             .font(.system(size:11,design:.monospaced)).foregroundStyle(muted)
                     }
                 }
+                if board.experimental {
+                    Label("Hardware untested",systemImage:"exclamationmark.triangle")
+                        .font(.caption.weight(.medium)).foregroundStyle(.orange)
+                        .help("Experimental support based on published layouts and simulations.")
+                }
                 Spacer()
                 Text("Layer").foregroundStyle(muted)
                 Picker("Layer",selection:Binding(get:{ s.layer },set:{ layer in
@@ -108,7 +115,7 @@ private struct Controls: View {
                     Text("Key assignments").tag(false)
                 }.pickerStyle(.segmented).labelsHidden().frame(width:256)
                 Spacer()
-                if !s.lighting && board.editable {
+                if !s.lighting && board.hasDefaults {
                     HStack(spacing:5) {
                         Circle().fill(ice).frame(width:6,height:6)
                         Text("Customized")
@@ -121,7 +128,9 @@ private struct Controls: View {
                     .font(.callout).foregroundStyle(s.changed ? ice : muted)
             }
             Group {
-                if s.lighting && rgb.count == 7 { lighting } else { bindings }
+                if s.lighting && rgb.count == 7 {
+                    lighting.disabled(!board.canEditLighting)
+                } else { bindings }
             }
             .disabled(!board.editable || s.stale)
             .frame(maxWidth:.infinity,minHeight:128,alignment:.leading)
@@ -167,7 +176,7 @@ private struct Controls: View {
 
     func keyButton(_ i: Int, code: UInt16) -> some View {
         let layer = s.layer
-        let isFn = board.editable && board.caps[i].matrix == CSTM65.fn
+        let isFn = board.editable && board.caps[i].matrix == board.fnPosition
         let active = isFn ? layer == 1 : !s.lighting && i == s.selected
         let edited = code != board.profile.layers[layer][i]
         let physical = board.physicalName(i)
@@ -190,11 +199,13 @@ private struct Controls: View {
             if board.editable && !isFn {
                 Button("Edit " + physical) { select(i,layer:0) }
                 Button("Edit Fn + " + physical) { select(i,layer:1) }
-                Divider()
-                Button("Restore default for " + shortcut) {
-                    select(i,layer:layer)
-                    board.restore(layer,i,in:&s.draft)
-                }.disabled(s.stale || !board.canRestore(layer,i,in:s.draft))
+                if board.hasDefaults {
+                    Divider()
+                    Button("Restore default for " + shortcut) {
+                        select(i,layer:layer)
+                        board.restore(layer,i,in:&s.draft)
+                    }.disabled(s.stale || !board.canRestore(layer,i,in:s.draft))
+                }
             }
         }
     }
@@ -282,9 +293,11 @@ private struct Controls: View {
                 VStack(alignment:.leading,spacing:14) {
                     HStack(spacing:10) {
                         assignmentMenu(i,layer:layer,current:current)
-                        Button("Restore default") { board.restore(layer,i,in:&s.draft) }
-                            .disabled(!board.canRestore(layer,i,in:s.draft))
-                            .help(original.map { "Restore " + Keys.label($0) + " on this layer" } ?? "No verified default for this firmware")
+                        if let original {
+                            Button("Restore default") { board.restore(layer,i,in:&s.draft) }
+                                .disabled(!board.canRestore(layer,i,in:s.draft))
+                                .help("Restore " + Keys.label(original) + " on this layer")
+                        }
                         Button("Undo edit") { s.draft.layers[layer][i] = saved }
                             .disabled(current == saved)
                             .help("Return to the assignment saved on the keyboard")
@@ -310,12 +323,12 @@ private struct Controls: View {
 
     func assignmentMenu(_ i: Int, layer: Int, current: UInt16) -> some View {
         Menu("Assign key") {
-            let choices = Keys.choices(layer)
+            let choices = Keys.choices(layer,count:s.draft.layers.count)
             if layer > 0 {
                 Button("Inherit from lower layer") { s.draft.layers[layer][i] = 1 }
                 Divider()
             }
-            ForEach(["Letters","Numbers & punctuation","Navigation & controls","Function keys","Media","Modifiers","Layers"],id:\.self) { group in
+            ForEach(["Letters","Numbers & punctuation","Navigation & controls","Function keys","Numeric keypad","Media","Modifiers","Layers"],id:\.self) { group in
                 Menu(group) {
                     ForEach(choices.filter { $0 != 1 && category($0) == group },id:\.self) { key in
                         Button(Keys.label(key)) {
@@ -332,9 +345,10 @@ private struct Controls: View {
         case 4...29: return "Letters"
         case 30...39,45...56: return "Numbers & punctuation"
         case 58...69,104...115: return "Function keys"
+        case 83...99: return "Numeric keypad"
         case 168...174: return "Media"
         case 224...231: return "Modifiers"
-        case 1,0x5221...0x5227: return "Layers"
+        case 1,0x5221...0x522f: return "Layers"
         default: return "Navigation & controls"
         }
     }
