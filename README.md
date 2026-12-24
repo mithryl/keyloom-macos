@@ -1,10 +1,10 @@
 # Keyloom
 
-Keyloom is a native macOS configurator for Drop keyboards running **XAP 0.3**. Remap a key, give it a second action with Fn, adjust RGB lighting and save local profiles. Settings go directly to the keyboard over USB. Keyloom needs no account or background service and never flashes firmware.
+Keyloom is a macOS app for Drop keyboards running **XAP 0.3**. Map **Fn + K** to Play/Pause while keeping **K** for typing, tune the RGB lighting and save your layout as a profile. Keyloom writes settings to the keyboard over USB without flashing firmware.
 
 ## Keyboard compatibility
 
-**CSTM65 is the only model tested on physical hardware.** The eight experimental models have passed simulations using published layouts. We have not tested their USB connections, key changes, lighting or persistence on real keyboards.
+**Only the CSTM65 has been tested on hardware.** The other eight layouts passed simulation tests. USB connections, remapping, lighting and persistence remain unverified on those keyboards.
 
 | Drop keyboard | Keys | Hardware status |
 | --- | ---: | --- |
@@ -18,9 +18,11 @@ Keyloom is a native macOS configurator for Drop keyboards running **XAP 0.3**. R
 | SHIFT V2 | 99 | Experimental, untested on hardware |
 | SENSE75 | 82 | Experimental, untested on hardware |
 
-**Firmware matters.** The original CTRL, ALT and SHIFT (V1) and SENSE75 may need compatible XAP firmware before Keyloom can see them. See [Drop’s configuration guide](https://helpdesk.drop.com/hc/en-us/articles/44444057868305-How-to-Configure-your-Drop-Keyboard). Firmware that exposes only VIA, Vial or standard USB typing cannot be configured here.
+**Firmware matters.** The CTRL V1, ALT V1, SHIFT V1 and SENSE75 may need compatible XAP firmware before Keyloom can see them. See [Drop’s configuration guide](https://helpdesk.drop.com/hc/en-us/articles/44444057868305-How-to-Configure-your-Drop-Keyboard). Firmware that exposes only VIA, Vial or standard USB typing cannot be configured here.
 
-Connect one XAP keyboard at a time. Keyloom expects 64-byte reports, a readable layout, a matching model and USB ID, supported remapping commands and an Esc unlock sequence. Unknown models and mismatched layouts stay read-only when readable. RGB changes require the firmware to support reading, setting and saving the RGB matrix. SENSE75 dial rotation is outside the editor’s scope.
+Connect one XAP keyboard at a time. Keyloom checks the USB ID and layout before enabling edits. It requires 64-byte reports, remapping commands and an Esc unlock sequence. If it can read a board but cannot match the model or layout, it opens the board in read-only mode.
+
+RGB controls require firmware support for reading, setting and saving the RGB matrix. Keyloom cannot remap the SENSE75 dial rotation.
 
 **On an experimental model**, first check that the layout matches your keyboard and save a profile. Try one reversible change, refresh, then reconnect and check again. If anything looks wrong, stop and report the model and firmware version. Keyloom protects Esc, Fn and sensitive firmware actions. Original per-key defaults are available only for the recognized CSTM65 firmware. Use a saved profile to restore other models.
 
@@ -53,11 +55,13 @@ When RGB editing is available, use **Lighting → Solid** to pick a color, or ch
 
 **Profiles** saves the current draft as JSON or loads a compatible profile for review. Keyloom saves a local backup before writing changes. A disconnected cable can leave a partially applied keymap. If that happens, reconnect, refresh, then choose **Profiles → Load profile or backup**. Select a pre-change backup, review it and apply it.
 
-Backups live in `~/Library/Application Support/Keyloom/Backups` and cover key assignments and RGB settings. Keep them private. The app does not record typing or send profiles anywhere.
+Backups live in `~/Library/Application Support/Keyloom/Backups` and cover key assignments and RGB settings. A backup can restore settings only on a matching keyboard and firmware version.
 
 ## Contributing
 
-Run the tests before proposing a change. For compatibility reports, include the model, firmware and macOS versions, steps to reproduce, and the expected and observed results. Omit serial numbers, personal paths, raw USB reports and profile files. Include whether a change survived unplugging and reconnecting the board. Please keep reports free of personal information.
+For a compatibility report, include the keyboard model, firmware version, macOS version and the steps you tried. Describe what happened, what you expected and whether the change survived a reconnect. Omit serial numbers, raw USB reports and profile files.
+
+Run `./build.sh test` before submitting code changes.
 
 Model checks use hardware definitions from [Drop’s XAP branch](https://github.com/Massdrop/qmk_firmware/tree/feature/riot_xap/keyboards/drop) and [QMK](https://github.com/qmk/qmk_firmware/tree/master/keyboards/drop). Keyloom is an independent project. It does not bundle firmware. See the [XAP protocol reference](https://github.com/Massdrop/qmk_firmware/blob/feature/riot_xap/docs/xap_0.3.0.md) for the commands the keyboard supports.
 
